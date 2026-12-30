@@ -1,0 +1,42 @@
+// Copyright (c) 2026 NovaTerra Ventures LLC
+// SPDX-License-Identifier: MIT
+
+namespace blood_guideserver
+
+fn card(topic: str) -> str {
+    if topic == "ownership" { return "One writer or many readers, no lifetime syntax.\n" }
+    if topic == "effects" { return "needs/fails/provide are written on the function.\n" }
+    if topic == "testing" { return "test blocks live beside the code they check.\n" }
+    return "unknown topic\n"
+}
+
+layer Guide: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/guide/{topic}", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            1 => http.Response.text(200, card(req.param(0) ?? ""))
+            _ => http.Response.text(200, "blood guide server\n")
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Guide } {
+        std.sys.Stdio.eprintln("http://localhost:8100/")
+        http.serve(8100)?
+    }
+}
+
+test "the ownership card is served" {
+    provide { Guide, http.Call.Loopback } {
+        let r = http.Call.execute(http.ClientRequest.get("http://local.test/guide/ownership"))?
+        assert r.status == 200
+        let body = std.bytes.to_str(r.body.view_of()) ?? ""
+        assert body.contains("One writer")
+    }
+}
